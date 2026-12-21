@@ -1,0 +1,10 @@
+.DS_Store
+.cache
+.coverage
+.env
+*.log
+.npm
+dist
+logs
+node_modules
+npm-debug.log*

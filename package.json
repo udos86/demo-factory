@@ -1,0 +1,13 @@
+{
+  "name": "software-factory",
+  "version": "0.0.1",
+  "author": "Udo Schöfer",
+  "license": "MIT",
+  "description": "A demo software factory",
+  "scripts": {},
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
