@@ -4,10 +4,28 @@
   "author": "Udo Schöfer",
   "license": "MIT",
   "description": "A demo software factory",
-  "scripts": {},
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "worker": "node --env-file-if-exists=.env src/temporal/worker.ts",
+    "client": "node --env-file-if-exists=.env src/temporal/client.ts"
+  },
   "type": "module",
   "devDependencies": {
+    "@temporalio/testing": "^1.28.0",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.303.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/sdk-metrics": "^3.2.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
+    "@temporalio/activity": "^1.28.0",
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/envconfig": "^1.28.0",
+    "@temporalio/worker": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0"
   }
 }

@@ -41,7 +41,7 @@ To start locally with minimal friction while maintaining a clean path to Kuberne
 ### Multi-Model Planning & Review (Fan-Out / Fan-In)
 To reduce single-model blind spots without causing endless debate loops, planning and code review use a bounded **Fan-Out / Fan-In** pattern orchestrated via `Promise.all()` in Temporal:
 1. **Fan-Out (Parallel):** Two agents using different models/harnesses (e.g., `architect-claude.yaml` and `architect-openai.yaml`) mount the worktree **read-only** and independently produce a plan.
-2. **Fan-In (Synthesizer):** A third agent compares both plans, resolves contradictions, and outputs a single `FINAL_PLAN.md` for the Implementer.
+2. **Fan-In (Synthesizer):** A third agent compares both plans, resolves contradictions, and produces a unified plan. The plan is posted as a comment on the GitHub Issue (never committed to Git history) and passed to the Implementer via prompt or a read-only mount outside the repo (e.g. `/run/plan.md`).
 3. **Optional Human-in-the-Loop:** If the Synthesizer flags a major conflict, the Temporal workflow pauses and waits for a manual signal.
 4. **Dual Review:** The same parallel pattern applies to code review before opening a PR.
 
@@ -81,7 +81,8 @@ demo-software-factory/
     └── temporal/
         ├── workflows.ts           # Durable workflows (Implement -> Signal -> Review -> PR)
         ├── activities.ts          # Invokes runner, Git, and GitHub operations
-        └── worker.ts              # Starts the Temporal Worker (entry point)
+        ├── worker.ts              # Starts the Temporal Worker (entry point)
+        └── client.ts              # Temporal Client CLI (start workflows, send signals, manage schedules)
 ```
 
 ---
@@ -90,7 +91,7 @@ demo-software-factory/
 
 | Area | Packages | Purpose |
 | :--- | :--- | :--- |
-| **Durable Execution** | `@temporalio/client`, `@temporalio/worker`, `@temporalio/workflow`, `@temporalio/activity` | Workflows, retries, signals, schedules |
+| **Durable Execution** | `@temporalio/client`, `@temporalio/worker`, `@temporalio/workflow`, `@temporalio/activity`, `@temporalio/envconfig`, `@temporalio/testing` (dev) | Workflows, retries, signals, schedules, env config, and ephemeral test server (`TestWorkflowEnvironment`) |
 | **Containers & K8s** | `@kubernetes/client-node`, `dockerode` | Spawn & manage ephemeral K8s Jobs / Docker containers |
 | **Registry** | `yaml`, `zod` | Parse & validate declarative agent YAML |
 | **GitHub** | `@octokit/rest` | Poll issues, manage labels, open PRs |
