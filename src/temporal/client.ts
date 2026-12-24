@@ -1,25 +1,25 @@
-import { randomUUID } from "node:crypto";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { Client, Connection } from "@temporalio/client";
-import { loadClientConnectConfig } from "@temporalio/envconfig";
-import { startTelemetry } from "../telemetry/otel.ts";
-import { TASK_QUEUE } from "./activities.ts";
-import type { dummyWorkflow } from "./workflows.ts";
+import { randomUUID } from 'node:crypto';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { Client, Connection } from '@temporalio/client';
+import { loadClientConnectConfig } from '@temporalio/envconfig';
+import { startTelemetry } from '../telemetry/otel.ts';
+import { TASK_QUEUE } from './activities.ts';
+import type { dummyWorkflow } from './workflows.ts';
 
 async function run(): Promise<void> {
-  const telemetry = startTelemetry({ serviceName: "software-factory-client" });
+  const telemetry = startTelemetry({ serviceName: 'software-factory-client' });
   const config = loadClientConnectConfig();
   const connection = await Connection.connect(config.connectionOptions);
 
   try {
-    const client = new Client({ connection, namespace: config.namespace ?? "default" });
-    const tracer = trace.getTracer("software-factory");
-    const taskName = process.argv[2] ?? "phase-1-smoke-test";
+    const client = new Client({ connection, namespace: config.namespace ?? 'default' });
+    const tracer = trace.getTracer('software-factory');
+    const taskName = process.argv[2] ?? 'phase-1-smoke-test';
     const workflowId = `dummy-workflow-${randomUUID()}`;
-    const result = await tracer.startActiveSpan("factory.start_workflow", async (span) => {
+    const result = await tracer.startActiveSpan('factory.start_workflow', async (span) => {
       try {
-        span.setAttributes({ "factory.workflow.id": workflowId, "factory.task.name": taskName });
-        const handle = await client.workflow.start<typeof dummyWorkflow>("dummyWorkflow", {
+        span.setAttributes({ 'factory.workflow.id': workflowId, 'factory.task.name': taskName });
+        const handle = await client.workflow.start<typeof dummyWorkflow>('dummyWorkflow', {
           taskQueue: TASK_QUEUE,
           workflowId,
           args: [{ name: taskName }],
@@ -46,6 +46,6 @@ async function run(): Promise<void> {
 }
 
 run().catch((error: unknown) => {
-  console.error("Failed to trigger workflow:", error);
+  console.error('Failed to trigger workflow:', error);
   process.exitCode = 1;
 });

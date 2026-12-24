@@ -1,6 +1,6 @@
-import { SpanStatusCode, metrics, trace, type Tracer } from "@opentelemetry/api";
+import { SpanStatusCode, metrics, trace, type Tracer } from '@opentelemetry/api';
 
-export const TASK_QUEUE = "software-factory";
+export const TASK_QUEUE = 'software-factory';
 
 export interface DummyTaskInput {
   name: string;
@@ -11,18 +11,18 @@ export interface DummyTaskResult {
   message: string;
 }
 
-const taskRunCounter = metrics.getMeter("software-factory").createCounter("factory.dummy_task.runs", { description: "Number of dummy Phase 1 tasks executed" });
+const taskRunCounter = metrics.getMeter('software-factory').createCounter('factory.dummy_task.runs', { description: 'Number of dummy Phase 1 tasks executed' });
 
-export async function executeDummyTask(input: DummyTaskInput, tracer: Tracer = trace.getTracer("software-factory")): Promise<DummyTaskResult> {
-  return tracer.startActiveSpan("factory.dummy_task", async (span) => {
+export async function executeDummyTask(input: DummyTaskInput, tracer: Tracer = trace.getTracer('software-factory')): Promise<DummyTaskResult> {
+  return tracer.startActiveSpan('factory.dummy_task', async (span) => {
     try {
       const taskName = input.name.trim();
       if (taskName.length === 0) {
-        throw new Error("Task name must not be empty");
+        throw new Error('Task name must not be empty');
       }
 
-      span.setAttributes({ "factory.task.name": taskName, "factory.phase": "phase-1" });
-      taskRunCounter.add(1, { "factory.phase": "phase-1" });
+      span.setAttributes({ 'factory.task.name': taskName, 'factory.phase': 'phase-1' });
+      taskRunCounter.add(1, { 'factory.phase': 'phase-1' });
 
       const result: DummyTaskResult = { taskName, message: `Factory Phase 1 task completed for ${taskName}` };
       span.setStatus({ code: SpanStatusCode.OK });
