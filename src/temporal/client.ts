@@ -6,7 +6,7 @@ import { TASK_QUEUE } from './activities.ts';
 import type { dummyWorkflow } from './workflows.ts';
 
 async function run(): Promise<void> {
-  const telemetry = startTelemetry({ serviceName: 'software-factory-client' });
+  const telemetry = startTelemetry({ serviceName: 'demo-factory-client' });
   const config = loadClientConnectConfig();
   const connection = await Connection.connect(config.connectionOptions);
 

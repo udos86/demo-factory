@@ -1,6 +1,6 @@
 import { metrics, trace } from '@opentelemetry/api';
 
-export const TASK_QUEUE = 'software-factory';
+export const TASK_QUEUE = 'demo-factory';
 
 export interface DummyTaskInput {
   name: string;
@@ -11,7 +11,7 @@ export interface DummyTaskResult {
   message: string;
 }
 
-const taskRunCounter = metrics.getMeter('software-factory').createCounter('factory.dummy_task.runs', { description: 'Number of dummy Phase 1 tasks executed' });
+const taskRunCounter = metrics.getMeter('demo-factory').createCounter('factory.dummy_task.runs', { description: 'Number of dummy Phase 1 tasks executed' });
 
 export async function executeDummyTask(input: DummyTaskInput): Promise<DummyTaskResult> {
   const taskName = input.name.trim();

@@ -7,7 +7,7 @@ import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { OpenTelemetryPlugin, type OpenTelemetryPluginOptions } from '@temporalio/interceptors-opentelemetry';
 
 const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
-const DEFAULT_SERVICE_NAME = 'software-factory';
+const DEFAULT_SERVICE_NAME = 'demo-factory';
 
 export interface TelemetryOptions {
   serviceName?: string;

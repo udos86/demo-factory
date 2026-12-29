@@ -1,7 +1,7 @@
 services:
   temporal:
     image: temporalio/temporal:latest
-    container_name: software-factory-temporal
+    container_name: demo-factory-temporal
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-ip", "0.0.0.0"]
     ports:
       - "7233:7233" # Temporal gRPC frontend
@@ -10,7 +10,7 @@ services:
 
   otel-lgtm:
     image: grafana/otel-lgtm:latest
-    container_name: software-factory-otel-lgtm
+    container_name: demo-factory-otel-lgtm
     ports:
       - "3000:3000" # Grafana UI (http://localhost:3000, admin/admin)
       - "4317:4317" # OTLP gRPC receiver

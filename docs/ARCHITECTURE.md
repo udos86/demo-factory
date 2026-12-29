@@ -50,7 +50,7 @@ To reduce single-model blind spots without causing endless debate loops, plannin
 ## 3. General Project Layout
 
 ```text
-demo-software-factory/
+demo-factory/
 ├── AGENTS.md
 ├── package.json
 ├── tsconfig.json

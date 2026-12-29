@@ -37,7 +37,7 @@ describe('dummy Temporal workflow with OpenTelemetryPlugin', () => {
   it('executes dummyWorkflow and emits correlated workflow and activity spans', async () => {
     const exporter = new InMemorySpanExporter();
     const spanProcessor = new SimpleSpanProcessor({ exporter });
-    const resource = defaultResource().merge(resourceFromAttributes({ 'service.name': 'software-factory-test' }));
+    const resource = defaultResource().merge(resourceFromAttributes({ 'service.name': 'demo-factory-test' }));
     const sdk = new NodeSDK({ resource, spanProcessors: [spanProcessor] });
     sdk.start();
 
@@ -47,7 +47,7 @@ describe('dummy Temporal workflow with OpenTelemetryPlugin', () => {
     });
 
     try {
-      const taskQueue = 'test-software-factory';
+      const taskQueue = 'test-demo-factory';
       const worker = await Worker.create({
         connection: testEnv.nativeConnection,
         taskQueue,

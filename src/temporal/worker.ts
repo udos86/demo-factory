@@ -5,7 +5,7 @@ import { startTelemetry } from '../telemetry/otel.ts';
 import { TASK_QUEUE, executeDummyTask } from './activities.ts';
 
 async function run(): Promise<void> {
-  const telemetry = startTelemetry({ serviceName: 'software-factory-worker' });
+  const telemetry = startTelemetry({ serviceName: 'demo-factory-worker' });
   const config = loadClientConnectConfig();
   const connection = await NativeConnection.connect(config.connectionOptions);
 
