@@ -16,6 +16,7 @@ async function run(): Promise<void> {
       taskQueue: TASK_QUEUE,
       workflowsPath: fileURLToPath(new URL('./workflows.ts', import.meta.url)),
       activities: { executeDummyTask },
+      plugins: [telemetry.temporalPlugin],
     });
 
     const shutdown = () => {

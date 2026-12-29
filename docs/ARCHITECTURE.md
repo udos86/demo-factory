@@ -95,7 +95,7 @@ demo-software-factory/
 | **Containers & K8s** | `@kubernetes/client-node`, `dockerode` | Spawn & manage ephemeral K8s Jobs / Docker containers |
 | **Registry** | `yaml`, `zod` | Parse & validate declarative agent YAML |
 | **GitHub** | `@octokit/rest` | Poll issues, manage labels, open PRs |
-| **Telemetry** | `@opentelemetry/sdk-node`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http` | Export traces & metrics to Grafana |
+| **Telemetry** | `@opentelemetry/sdk-node`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@temporalio/interceptors-opentelemetry` | Export traces & metrics to Grafana with automatic Temporal trace propagation |
 
 ---
 

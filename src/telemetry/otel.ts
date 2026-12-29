@@ -1,7 +1,10 @@
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
+import { OpenTelemetryPlugin, type OpenTelemetryPluginOptions } from '@temporalio/interceptors-opentelemetry';
 
 const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 const DEFAULT_SERVICE_NAME = 'software-factory';
@@ -12,19 +15,36 @@ export interface TelemetryOptions {
   metricExportIntervalMillis?: number;
 }
 
-export function startTelemetry(options: TelemetryOptions = {}): NodeSDK {
+export interface TelemetryRuntime {
+  sdk: NodeSDK;
+  temporalPlugin: OpenTelemetryPlugin;
+  shutdown: () => Promise<void>;
+}
+
+export function startTelemetry(options: TelemetryOptions = {}): TelemetryRuntime {
   const endpoint = (options.otlpEndpoint ?? process.env['OTEL_EXPORTER_OTLP_ENDPOINT'] ?? DEFAULT_OTLP_ENDPOINT).replace(/\/+$/, '');
   const serviceName = options.serviceName ?? process.env['OTEL_SERVICE_NAME'] ?? DEFAULT_SERVICE_NAME;
 
+  const resource = defaultResource().merge(resourceFromAttributes({ 'service.name': serviceName }));
   const traceExporter = new OTLPTraceExporter({ url: `${endpoint}/v1/traces` });
+  const spanProcessor = new BatchSpanProcessor({ exporter: traceExporter });
   const metricExporter = new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` });
   const metricReader = new PeriodicExportingMetricReader({
     exporter: metricExporter,
     exportIntervalMillis: options.metricExportIntervalMillis ?? 10_000,
   });
 
-  const sdk = new NodeSDK({ serviceName, traceExporter, metricReaders: [metricReader] });
+  const sdk = new NodeSDK({ resource, spanProcessors: [spanProcessor], metricReaders: [metricReader] });
   sdk.start();
 
-  return sdk;
+  const temporalPlugin = new OpenTelemetryPlugin({
+    resource: resource as unknown as OpenTelemetryPluginOptions['resource'],
+    spanProcessor: spanProcessor as unknown as OpenTelemetryPluginOptions['spanProcessor'],
+  });
+
+  return {
+    sdk,
+    temporalPlugin,
+    shutdown: () => sdk.shutdown(),
+  };
 }
