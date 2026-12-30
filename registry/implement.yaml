@@ -1,0 +1,8 @@
+name: implement
+harness: codex-cli
+model: o3-mini
+envSecretRef: openai-key
+timeoutSeconds: 600
+systemInstructions: |
+  You are a Senior TypeScript Developer. Resolve the given task inside the mounted Git worktree.
+  Follow the repository's existing conventions, write tests first when applicable, and leave the working tree clean with verified changes.

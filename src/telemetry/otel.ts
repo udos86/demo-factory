@@ -1,3 +1,6 @@
+/**
+ * Configures OpenTelemetry OTLP HTTP trace/metric export and Temporal trace propagation.
+ */
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
@@ -21,6 +24,7 @@ export interface TelemetryRuntime {
   shutdown: () => Promise<void>;
 }
 
+/** Starts the OTEL NodeSDK and returns a Temporal plugin plus a graceful shutdown handle. */
 export function startTelemetry(options: TelemetryOptions = {}): TelemetryRuntime {
   const endpoint = (options.otlpEndpoint ?? process.env['OTEL_EXPORTER_OTLP_ENDPOINT'] ?? DEFAULT_OTLP_ENDPOINT).replace(/\/+$/, '');
   const serviceName = options.serviceName ?? process.env['OTEL_SERVICE_NAME'] ?? DEFAULT_SERVICE_NAME;

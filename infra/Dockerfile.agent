@@ -1,0 +1,12 @@
+FROM node:26-bookworm-slim
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+
+# Install headless coding CLIs available on npm
+RUN npm install -g @openai/codex @anthropic-ai/claude-code @github/copilot
+
+RUN git config --system --add safe.directory /workspace
+
+WORKDIR /workspace

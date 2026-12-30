@@ -1,9 +1,13 @@
+/**
+ * Temporal Worker entry point. Connects to Temporal, registers factory workflows/activities, and attaches OTEL instrumentation.
+ */
 import { fileURLToPath } from 'node:url';
 import { loadClientConnectConfig } from '@temporalio/envconfig';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import { startTelemetry } from '../telemetry/otel.ts';
-import { TASK_QUEUE, executeDummyTask } from './activities.ts';
+import { TASK_QUEUE, createFactoryActivities } from './activities.ts';
 
+/** Starts telemetry, connects the Temporal worker, and handles graceful shutdown signals. */
 async function run(): Promise<void> {
   const telemetry = startTelemetry({ serviceName: 'demo-factory-worker' });
   const config = loadClientConnectConfig();
@@ -15,7 +19,7 @@ async function run(): Promise<void> {
       namespace: config.namespace ?? 'default',
       taskQueue: TASK_QUEUE,
       workflowsPath: fileURLToPath(new URL('./workflows.ts', import.meta.url)),
-      activities: { executeDummyTask },
+      activities: createFactoryActivities(),
       plugins: [telemetry.temporalPlugin],
     });
 

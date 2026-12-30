@@ -1,29 +1,36 @@
 import assert from 'node:assert/strict';
+import { execFile as execFileCallback } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import { OpenTelemetryPlugin, type OpenTelemetryPluginOptions } from '@temporalio/interceptors-opentelemetry';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
-import { executeDummyTask } from './activities.ts';
-import type { dummyWorkflow } from './workflows.ts';
+import type { ContainerRunRequest, ContainerRunner } from '../runner/interface.ts';
+import { createFactoryActivities } from './activities.ts';
+import type { implementTaskWorkflow } from './workflows.ts';
 
-describe('dummy Temporal activity', () => {
-  it('completes a valid dummy task', async () => {
-    const result = await executeDummyTask({ name: 'phase-1' });
+const execFile = promisify(execFileCallback);
 
-    assert.deepEqual(result, { taskName: 'phase-1', message: 'Factory Phase 1 task completed for phase-1' });
-  });
+async function initTempRepo(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'demo-factory-wf-repo-'));
+  await execFile('git', ['init', '-b', 'main'], { cwd: dir });
+  await execFile('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+  await execFile('git', ['config', 'user.name', 'Test User'], { cwd: dir });
+  await writeFile(join(dir, 'README.md'), '# Temp Repo\n');
+  await execFile('git', ['add', 'README.md'], { cwd: dir });
+  await execFile('git', ['commit', '-m', 'chore: initial'], { cwd: dir });
+  return dir;
+}
 
-  it('rejects empty task names', async () => {
-    await assert.rejects(executeDummyTask({ name: '   ' }), /Task name must not be empty/);
-  });
-});
-
-describe('dummy Temporal workflow with OpenTelemetryPlugin', () => {
+describe('implementTaskWorkflow with OpenTelemetryPlugin', () => {
   let testEnv: TestWorkflowEnvironment;
 
   before(async () => {
@@ -34,7 +41,18 @@ describe('dummy Temporal workflow with OpenTelemetryPlugin', () => {
     await testEnv?.teardown();
   });
 
-  it('executes dummyWorkflow and emits correlated workflow and activity spans', async () => {
+  it('runs the configured registry agent in an isolated worktree, emits correlated spans, and cleans up when requested', async () => {
+    const repoRoot = await initTempRepo();
+    const workspacesDir = await mkdtemp(join(tmpdir(), 'demo-factory-wf-ws-'));
+    let capturedRequest: ContainerRunRequest | undefined;
+
+    const fakeRunner: ContainerRunner = {
+      run: async (request) => {
+        capturedRequest = request;
+        return { exitCode: 0, stdout: 'Implemented task', stderr: '', timedOut: false, durationMs: 42 };
+      },
+    };
+
     const exporter = new InMemorySpanExporter();
     const spanProcessor = new SimpleSpanProcessor({ exporter });
     const resource = defaultResource().merge(resourceFromAttributes({ 'service.name': 'demo-factory-test' }));
@@ -47,32 +65,47 @@ describe('dummy Temporal workflow with OpenTelemetryPlugin', () => {
     });
 
     try {
-      const taskQueue = 'test-demo-factory';
+      const taskQueue = 'test-demo-factory-implement';
       const worker = await Worker.create({
         connection: testEnv.nativeConnection,
         taskQueue,
         workflowsPath: fileURLToPath(new URL('./workflows.ts', import.meta.url)),
-        activities: { executeDummyTask },
+        activities: createFactoryActivities({ runner: fakeRunner, registryDir: resolve('registry'), env: { OPENAI_API_KEY: 'sk-test-wf' } }),
         plugins: [otelPlugin],
       });
 
       const result = await worker.runUntil(
-        testEnv.client.workflow.execute<typeof dummyWorkflow>('dummyWorkflow', {
+        testEnv.client.workflow.execute<typeof implementTaskWorkflow>('implementTaskWorkflow', {
           taskQueue,
-          workflowId: `test-dummy-workflow-${randomUUID()}`,
-          args: [{ name: 'hello-factory' }],
+          workflowId: `test-implement-${randomUUID()}`,
+          args: [{ taskId: 'issue-99', taskPrompt: 'Add unit tests', repoRoot, workspacesDir, cleanupWorktree: true }],
         }),
       );
 
-      assert.deepEqual(result, { taskName: 'hello-factory', message: 'Factory Phase 1 task completed for hello-factory' });
+      assert.equal(result.taskId, 'issue-99');
+      assert.equal(result.branch, 'feat/issue-99');
+      assert.equal(result.agentRun.agentName, 'implement');
+      assert.equal(result.agentRun.harness, 'codex-cli');
+      assert.equal(result.agentRun.exitCode, 0);
+      assert.equal(capturedRequest?.mounts[0]?.hostPath, join(workspacesDir, 'issue-99'));
+      assert.equal(capturedRequest?.mounts[0]?.containerPath, '/workspace');
+      assert.deepEqual(capturedRequest?.env, { OPENAI_API_KEY: 'sk-test-wf' });
+      await assert.rejects(access(join(workspacesDir, 'issue-99')));
 
       const spans = exporter.getFinishedSpans();
-      const activitySpan = spans.find((span) => span.name === 'RunActivity:executeDummyTask');
-      assert.ok(activitySpan, `Expected RunActivity:executeDummyTask span, got: ${spans.map((s) => s.name).join(', ')}`);
-      assert.equal(activitySpan.attributes['factory.task.name'], 'hello-factory');
-      assert.equal(activitySpan.attributes['factory.phase'], 'phase-1');
+      const workflowSpan = spans.find((span) => span.name === 'RunWorkflow:implementTaskWorkflow');
+      const runAgentSpan = spans.find((span) => span.name === 'RunActivity:runAgentInContainer');
+      assert.ok(workflowSpan, `Expected RunWorkflow:implementTaskWorkflow span, got: ${spans.map((s) => s.name).join(', ')}`);
+      assert.ok(runAgentSpan, `Expected RunActivity:runAgentInContainer span, got: ${spans.map((s) => s.name).join(', ')}`);
+      assert.equal(runAgentSpan.spanContext().traceId, workflowSpan.spanContext().traceId);
+      assert.equal(runAgentSpan.attributes['factory.task.id'], 'issue-99');
+      assert.equal(runAgentSpan.attributes['factory.agent.name'], 'implement');
+      assert.equal(runAgentSpan.attributes['factory.agent.harness'], 'codex-cli');
+      assert.equal(runAgentSpan.attributes['factory.container.exit_code'], 0);
     } finally {
       await sdk.shutdown();
+      await rm(repoRoot, { recursive: true, force: true });
+      await rm(workspacesDir, { recursive: true, force: true });
     }
   });
 });
