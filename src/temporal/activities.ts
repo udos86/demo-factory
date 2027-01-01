@@ -5,12 +5,21 @@ import { resolve } from 'node:path';
 import { metrics, trace } from '@opentelemetry/api';
 import { createWorktree, removeWorktree, type WorktreeHandle } from '../git/worktree.ts';
 import { buildHarnessInvocation } from '../harnesses/adapters.ts';
+import { parseHarnessUsage, type AgentUsageMetrics } from '../harnesses/usage.ts';
 import { loadAgentRegistry } from '../registry/loader.ts';
 import { DockerContainerRunner } from '../runner/docker-runner.ts';
-import type { ContainerRunResult, ContainerRunner } from '../runner/interface.ts';
+import { RUNNER_TYPES, type ContainerRunResult, type ContainerRunner, type RunnerType } from '../runner/interface.ts';
 import { KubernetesContainerRunner } from '../runner/k8s-runner.ts';
 
 export const TASK_QUEUE = 'demo-factory';
+
+export const ENV_VARS = {
+  RUNNER: 'FACTORY_RUNNER',
+  K8S_NAMESPACE: 'FACTORY_K8S_NAMESPACE',
+  AGENT_IMAGE: 'FACTORY_AGENT_IMAGE',
+  TARGET_REPO: 'FACTORY_TARGET_REPO',
+  WORKSPACES_DIR: 'FACTORY_WORKSPACES_DIR',
+} as const;
 
 const DEFAULT_AGENT_IMAGE = 'demo-factory-agent:latest';
 const CONTAINER_WORKSPACE_DIR = '/workspace';
@@ -41,6 +50,7 @@ export interface AgentRunOutcome extends ContainerRunResult {
   agentName: string;
   harness: string;
   model: string;
+  usage: AgentUsageMetrics;
 }
 
 export interface ImplementTaskResult {
@@ -54,6 +64,7 @@ export interface FactoryActivityDeps {
   runner?: ContainerRunner;
   registryDir?: string;
   defaultRepoRoot?: string;
+  defaultWorkspacesDir?: string;
   defaultImage?: string;
   env?: NodeJS.ProcessEnv;
 }
@@ -61,23 +72,66 @@ export interface FactoryActivityDeps {
 const meter = metrics.getMeter('demo-factory');
 const agentRunCounter = meter.createCounter('factory.agent.runs', { description: 'Number of containerized agent runs executed' });
 const agentDurationHistogram = meter.createHistogram('factory.agent.duration_ms', { description: 'Duration of containerized agent runs in milliseconds', unit: 'ms' });
+const agentTokensCounter = meter.createCounter('factory.agent.tokens', { description: 'Total LLM tokens consumed by agent runs' });
+const agentTurnsHistogram = meter.createHistogram('factory.agent.turns', { description: 'Number of LLM turns per agent run' });
+const agentCostCounter = meter.createCounter('factory.agent.cost_usd', { description: 'Estimated LLM cost in USD across agent runs', unit: 'USD' });
 
-/** Selects `KubernetesContainerRunner` when `FACTORY_RUNNER=k8s|kubernetes`, otherwise defaults to `DockerContainerRunner`. */
-export function createContainerRunner(env: NodeJS.ProcessEnv = process.env): ContainerRunner {
-  const mode = (env['FACTORY_RUNNER'] ?? 'docker').toLowerCase();
-  if (mode === 'k8s' || mode === 'kubernetes') {
-    const namespace = env['FACTORY_K8S_NAMESPACE'];
-    return new KubernetesContainerRunner(namespace ? { namespace } : {});
+/** Records normalized token, turn, and cost metrics onto the active OTEL span and meter instruments. */
+function recordAgentUsageTelemetry(usage: AgentUsageMetrics, baseAttributes: Record<string, string>): void {
+  const tokenEntries: Array<[string, number]> = [
+    ['input', usage.inputTokens],
+    ['cached_input', usage.cachedInputTokens],
+    ['output', usage.outputTokens],
+    ['reasoning', usage.reasoningTokens],
+  ];
+
+  for (const [tokenType, count] of tokenEntries) {
+    if (count > 0) {
+      agentTokensCounter.add(count, { ...baseAttributes, 'factory.token.type': tokenType });
+    }
   }
-  return new DockerContainerRunner();
+  if (usage.turns > 0) {
+    agentTurnsHistogram.record(usage.turns, baseAttributes);
+  }
+  if (usage.costUsd > 0) {
+    agentCostCounter.add(usage.costUsd, baseAttributes);
+  }
+
+  trace.getActiveSpan()?.setAttributes({
+    'factory.usage.input_tokens': usage.inputTokens,
+    'factory.usage.cached_input_tokens': usage.cachedInputTokens,
+    'factory.usage.output_tokens': usage.outputTokens,
+    'factory.usage.reasoning_tokens': usage.reasoningTokens,
+    'factory.usage.total_tokens': usage.totalTokens,
+    'factory.usage.turns': usage.turns,
+    'factory.usage.cost_usd': usage.costUsd,
+  });
+}
+
+/** Selects the container runner from `FACTORY_RUNNER` (`docker` or `k8s`), throwing on unsupported values. */
+export function createContainerRunner(env: NodeJS.ProcessEnv = process.env): ContainerRunner {
+  const mode = (env[ENV_VARS.RUNNER] ?? RUNNER_TYPES.DOCKER).trim().toLowerCase() as RunnerType;
+  switch (mode) {
+    case RUNNER_TYPES.DOCKER:
+      return new DockerContainerRunner();
+    case RUNNER_TYPES.KUBERNETES: {
+      const namespace = env[ENV_VARS.K8S_NAMESPACE];
+      return new KubernetesContainerRunner(namespace ? { namespace } : {});
+    }
+    default: {
+      const supported = Object.values(RUNNER_TYPES).join(', ');
+      throw new Error(`Unsupported ${ENV_VARS.RUNNER} value "${String(mode)}". Expected one of: ${supported}`);
+    }
+  }
 }
 
 /** Builds the Temporal activity bundle with optional dependency overrides for testing; lazily instantiates the container runner. */
 export function createFactoryActivities(deps: FactoryActivityDeps = {}) {
-  const registryDir = resolve(deps.registryDir ?? 'registry');
-  const defaultRepoRoot = resolve(deps.defaultRepoRoot ?? process.cwd());
-  const defaultImage = deps.defaultImage ?? deps.env?.['FACTORY_AGENT_IMAGE'] ?? process.env['FACTORY_AGENT_IMAGE'] ?? DEFAULT_AGENT_IMAGE;
   const env = deps.env ?? process.env;
+  const registryDir = resolve(deps.registryDir ?? 'registry');
+  const defaultRepoRoot = deps.defaultRepoRoot?.trim() || env[ENV_VARS.TARGET_REPO]?.trim();
+  const defaultWorkspacesDir = deps.defaultWorkspacesDir?.trim() || env[ENV_VARS.WORKSPACES_DIR]?.trim();
+  const defaultImage = deps.defaultImage ?? env[ENV_VARS.AGENT_IMAGE] ?? DEFAULT_AGENT_IMAGE;
   let cachedRunner = deps.runner;
 
   /** Lazily initializes and caches the configured container runner. */
@@ -88,8 +142,14 @@ export function createFactoryActivities(deps: FactoryActivityDeps = {}) {
 
   /** Activity that creates an isolated Git worktree for a task and records span attributes. */
   async function prepareWorktree(input: PrepareWorktreeInput): Promise<WorktreeHandle> {
-    const repoRoot = input.repoRoot ? resolve(input.repoRoot) : defaultRepoRoot;
-    const handle = await createWorktree({ repoRoot, taskId: input.taskId, ...(input.workspacesDir ? { workspacesDir: input.workspacesDir } : {}) });
+    const rawRepoRoot = input.repoRoot?.trim() || defaultRepoRoot;
+    if (!rawRepoRoot) {
+      throw new Error(`Target repository not configured: set ${ENV_VARS.TARGET_REPO} or pass repoRoot`);
+    }
+
+    const repoRoot = resolve(rawRepoRoot);
+    const rawWorkspacesDir = input.workspacesDir?.trim() || defaultWorkspacesDir;
+    const handle = await createWorktree({ repoRoot, taskId: input.taskId, ...(rawWorkspacesDir ? { workspacesDir: resolve(rawWorkspacesDir) } : {}) });
     trace.getActiveSpan()?.setAttributes({ 'factory.task.id': input.taskId, 'factory.worktree.branch': handle.branch, 'factory.worktree.path': handle.path });
     return handle;
   }
@@ -118,19 +178,20 @@ export function createFactoryActivities(deps: FactoryActivityDeps = {}) {
       timeoutSeconds: agent.timeoutSeconds,
     });
 
-    const outcome: AgentRunOutcome = { ...result, agentName: agent.name, harness: agent.harness, model: agent.model };
+    const usage = parseHarnessUsage(agent.harness, result.stdout);
+    const outcome: AgentRunOutcome = { ...result, agentName: agent.name, harness: agent.harness, model: agent.model, usage };
     const status = result.timedOut ? 'timeout' : result.exitCode === 0 ? 'success' : 'failure';
+    const metricAttributes = { 'factory.agent.name': agent.name, 'factory.agent.harness': agent.harness, 'factory.agent.model': agent.model };
 
     trace.getActiveSpan()?.setAttributes({
       'factory.task.id': input.taskId,
-      'factory.agent.name': agent.name,
-      'factory.agent.harness': agent.harness,
-      'factory.agent.model': agent.model,
+      ...metricAttributes,
       'factory.container.exit_code': result.exitCode,
       'factory.container.timed_out': result.timedOut,
     });
-    agentRunCounter.add(1, { 'factory.agent.name': agent.name, 'factory.agent.harness': agent.harness, 'factory.run.status': status });
-    agentDurationHistogram.record(result.durationMs, { 'factory.agent.name': agent.name, 'factory.agent.harness': agent.harness });
+    agentRunCounter.add(1, { ...metricAttributes, 'factory.run.status': status });
+    agentDurationHistogram.record(result.durationMs, metricAttributes);
+    recordAgentUsageTelemetry(usage, metricAttributes);
 
     return outcome;
   }

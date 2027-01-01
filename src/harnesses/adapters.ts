@@ -20,15 +20,15 @@ interface HarnessSpec {
 const HARNESS_SPECS: Record<HarnessType, HarnessSpec> = {
   'codex-cli': {
     envVar: 'OPENAI_API_KEY',
-    buildCommand: (model, prompt) => ['codex', 'exec', '--model', model, '--full-auto', prompt],
+    buildCommand: (model, prompt) => ['codex', 'exec', '--json', '--model', model, '--full-auto', prompt],
   },
   'claude-code': {
     envVar: 'ANTHROPIC_API_KEY',
-    buildCommand: (model, prompt) => ['claude', '-p', prompt, '--model', model, '--dangerously-skip-permissions'],
+    buildCommand: (model, prompt) => ['claude', '-p', prompt, '--output-format', 'json', '--model', model, '--dangerously-skip-permissions'],
   },
   'copilot-cli': {
     envVar: 'GITHUB_TOKEN',
-    buildCommand: (model, prompt) => ['copilot', '--model', model, '-p', prompt, '--allow-all-tools'],
+    buildCommand: (model, prompt) => ['copilot', '--model', model, '-p', prompt, '--output-format', 'json', '--allow-all-tools'],
   },
 };
 

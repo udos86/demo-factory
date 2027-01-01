@@ -9,6 +9,11 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { OpenTelemetryPlugin, type OpenTelemetryPluginOptions } from '@temporalio/interceptors-opentelemetry';
 
+const OTEL_ENV_VARS = {
+  OTLP_ENDPOINT: 'OTEL_EXPORTER_OTLP_ENDPOINT',
+  SERVICE_NAME: 'OTEL_SERVICE_NAME',
+} as const;
+
 const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 const DEFAULT_SERVICE_NAME = 'demo-factory';
 
@@ -26,8 +31,8 @@ export interface TelemetryRuntime {
 
 /** Starts the OTEL NodeSDK and returns a Temporal plugin plus a graceful shutdown handle. */
 export function startTelemetry(options: TelemetryOptions = {}): TelemetryRuntime {
-  const endpoint = (options.otlpEndpoint ?? process.env['OTEL_EXPORTER_OTLP_ENDPOINT'] ?? DEFAULT_OTLP_ENDPOINT).replace(/\/+$/, '');
-  const serviceName = options.serviceName ?? process.env['OTEL_SERVICE_NAME'] ?? DEFAULT_SERVICE_NAME;
+  const endpoint = (options.otlpEndpoint ?? process.env[OTEL_ENV_VARS.OTLP_ENDPOINT] ?? DEFAULT_OTLP_ENDPOINT).replace(/\/+$/, '');
+  const serviceName = options.serviceName ?? process.env[OTEL_ENV_VARS.SERVICE_NAME] ?? DEFAULT_SERVICE_NAME;
 
   const resource = defaultResource().merge(resourceFromAttributes({ 'service.name': serviceName }));
   const traceExporter = new OTLPTraceExporter({ url: `${endpoint}/v1/traces` });

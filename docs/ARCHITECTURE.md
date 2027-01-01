@@ -110,15 +110,18 @@ demo-factory/
 - Implement `registry/implement.yaml` + Zod loader (`src/registry/loader.ts`).
 - Define the `ContainerRunner` interface; implement `docker-runner.ts` first, then `k8s-runner.ts` (single-node K8s).
 - Create a local Git worktree, mount it into the container, and execute a real coding CLI via `src/harnesses/adapters.ts`.
-- **Goal:** A declaratively defined agent completes an isolated task in a worktree, and its container is cleanly removed afterward.
+- Parse structured JSON/JSONL CLI output in `src/harnesses/usage.ts` into normalized usage metrics (`inputTokens`, `cachedInputTokens`, `outputTokens`, `reasoningTokens`, `turns`, `costUsd`) and emit them as OTEL metrics & span attributes.
+- **Goal:** A declaratively defined agent completes an isolated task in a worktree, its container is cleanly removed afterward, and token/turn/cost telemetry is recorded.
 
 ### Phase 3: Multi-Agent Workflow & Signaling
 - Add `registry/review.yaml`.
 - Extend the Temporal workflow: Implementer runs -> signals completion -> Reviewer inspects the same worktree -> loops back to Implementer on requested changes, or finishes on approval.
+- Capture harness-agnostic efficiency signals—post-run Git diff stats (`git diff --numstat`: files touched, lines added/removed) and review-loop iteration counts per task.
 - **Goal:** Dynamic coordination between at least two agents, including a retry/feedback loop.
 - Add `registry/plan-*.yaml` and `registry/review-*.yaml` for parallel multi-model planning (Fan-Out / Fan-In) and dual code review.
 
 ### Phase 4: GitHub Intake, PR Output & Factory Dashboard
 - Wire up GitHub issue polling (Temporal Schedule watching `factory:ready`) and automated PR creation via `@octokit/rest`.
-- Build a "Factory Health" dashboard in Grafana (runtime per agent, success/failure rate, active jobs).
-- **Goal:** End-to-end flow from GitHub Issue to Pull Request with live metrics in Grafana.
+- Mount a lightweight harness hook collector (e.g. `/run/agent-events.jsonl`) and/or propagate native CLI OTEL (`OTEL_EXPORTER_OTLP_ENDPOINT` + `TRACEPARENT`) for per-tool-call efficiency diagnostics (failed commands, retries, thrashing).
+- Build a "Factory Health" dashboard in Grafana (runtime, tokens, cost, diff size, review loops, tool-call efficiency, success/failure rate, active jobs).
+- **Goal:** End-to-end flow from GitHub Issue to Pull Request with live efficiency metrics in Grafana.

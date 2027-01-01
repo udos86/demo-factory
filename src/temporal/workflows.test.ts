@@ -49,7 +49,8 @@ describe('implementTaskWorkflow with OpenTelemetryPlugin', () => {
     const fakeRunner: ContainerRunner = {
       run: async (request) => {
         capturedRequest = request;
-        return { exitCode: 0, stdout: 'Implemented task', stderr: '', timedOut: false, durationMs: 42 };
+        const stdout = JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1200, cached_input_tokens: 300, output_tokens: 250 } });
+        return { exitCode: 0, stdout, stderr: '', timedOut: false, durationMs: 42 };
       },
     };
 
@@ -87,6 +88,7 @@ describe('implementTaskWorkflow with OpenTelemetryPlugin', () => {
       assert.equal(result.agentRun.agentName, 'implement');
       assert.equal(result.agentRun.harness, 'codex-cli');
       assert.equal(result.agentRun.exitCode, 0);
+      assert.deepEqual(result.agentRun.usage, { inputTokens: 1200, cachedInputTokens: 300, outputTokens: 250, reasoningTokens: 0, totalTokens: 1450, turns: 1, costUsd: 0 });
       assert.equal(capturedRequest?.mounts[0]?.hostPath, join(workspacesDir, 'issue-99'));
       assert.equal(capturedRequest?.mounts[0]?.containerPath, '/workspace');
       assert.deepEqual(capturedRequest?.env, { OPENAI_API_KEY: 'sk-test-wf' });
@@ -102,6 +104,10 @@ describe('implementTaskWorkflow with OpenTelemetryPlugin', () => {
       assert.equal(runAgentSpan.attributes['factory.agent.name'], 'implement');
       assert.equal(runAgentSpan.attributes['factory.agent.harness'], 'codex-cli');
       assert.equal(runAgentSpan.attributes['factory.container.exit_code'], 0);
+      assert.equal(runAgentSpan.attributes['factory.usage.input_tokens'], 1200);
+      assert.equal(runAgentSpan.attributes['factory.usage.output_tokens'], 250);
+      assert.equal(runAgentSpan.attributes['factory.usage.total_tokens'], 1450);
+      assert.equal(runAgentSpan.attributes['factory.usage.turns'], 1);
     } finally {
       await sdk.shutdown();
       await rm(repoRoot, { recursive: true, force: true });

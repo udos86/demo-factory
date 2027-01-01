@@ -1,6 +1,10 @@
 /**
  * Shared contract for ephemeral container execution backends (Docker and Kubernetes).
  */
+export const RUNNER_TYPES = { DOCKER: 'docker', KUBERNETES: 'k8s' } as const;
+
+export type RunnerType = (typeof RUNNER_TYPES)[keyof typeof RUNNER_TYPES];
+
 export interface ContainerMount {
   hostPath: string;
   containerPath: string;

@@ -39,7 +39,9 @@ For architecture decisions and the 4-phase roadmap, see [docs/ARCHITECTURE.md](d
 ## Environment Variables
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `FACTORY_RUNNER` | `docker` | Container backend: `docker` or `k8s` (`kubernetes`) |
+| `FACTORY_RUNNER` | `docker` | Container backend: `docker` or `k8s` |
+| `FACTORY_TARGET_REPO` | — | Path to the target Git repository agents work on (required unless `repoRoot` is passed to the workflow) |
+| `FACTORY_WORKSPACES_DIR` | `<target-repo>/../workspaces` | Optional directory where isolated per-task Git worktrees are created |
 | `FACTORY_AGENT_IMAGE` | `demo-factory-agent:latest` | Default image when an agent YAML omits `image` |
 | `FACTORY_K8S_NAMESPACE` | `demo-factory` | Target namespace for `KubernetesContainerRunner` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP HTTP endpoint for traces and metrics |
